@@ -1,0 +1,16 @@
+:root {
+  --ink: #1b2250;
+  --ink-soft: #2c3678;
+  --ink-deep: #121838;
+  --signal: #ffd23f;
+  --signal-deep: #c79c0a;
+  --signal-pale: #fff6cc;
+  --surface: #ffffff;
+  --text: #1b1f3b;
+  --on-ink-muted: #c3c8ea;
+  --ok: #9be7b2;
+  --warn: #ffb3a7;
+  --danger: #ff6b57;
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+}

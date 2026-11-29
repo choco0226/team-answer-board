@@ -1,0 +1,390 @@
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  --bg: #f1f2f9;
+  --line: #dcdfef;
+  --muted: #5d6390;
+  --right: #1f8f4d;
+  --right-pale: #e3f5ea;
+  --wrong: #c93d3d;
+  --wrong-pale: #fbe6e6;
+  --wait-pale: #e9ebf5;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* ---------- 見出し ---------- */
+
+.judge-head {
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 20px 12px;
+  background: var(--ink-deep);
+  color: #fff;
+}
+
+.judge-head > * {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.judge-head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.judge-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+.judge-connection {
+  margin: 0;
+  color: var(--on-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.judge-connection::before {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: #8b92c4;
+}
+
+.judge-connection[data-state="connected"]::before {
+  background: var(--ok);
+}
+
+.judge-connection[data-state="disconnected"]::before,
+.judge-connection[data-state="denied"]::before {
+  background: var(--signal);
+}
+
+.judge-round {
+  margin: 4px auto 0;
+  color: var(--signal);
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.judge-question {
+  margin: 2px auto 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+/* ---------- タブ ---------- */
+
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 10px 12px 0;
+  background: var(--bg);
+}
+
+.tab {
+  flex: 1;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.tab:focus-visible {
+  outline: 3px solid var(--ink-soft);
+  outline-offset: -3px;
+}
+
+.tab-count {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-left: 0.4em;
+  padding: 0 0.5em;
+  border-radius: 999px;
+  background: var(--wrong);
+  color: #fff;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* ---------- 本体 ---------- */
+
+.judge-main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px 12px calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+.empty {
+  margin: 40px 0;
+  color: var(--muted);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.judge-notice {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--signal-pale);
+  font-weight: 700;
+}
+
+.cards,
+.key-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.card-team {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.card-answer {
+  margin: 8px 0 4px;
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* このチームのこれまでの回答(重複を見分けるための手がかり) */
+.history {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.history-title {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.history-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.history-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 3px 4px 3px 12px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.chip-text {
+  overflow-wrap: anywhere;
+}
+
+.chip-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.chip-correct {
+  background: var(--right-pale);
+  color: #14663a;
+}
+
+.chip-incorrect {
+  background: var(--wrong-pale);
+  color: #8f2727;
+}
+
+.chip-pending {
+  background: var(--wait-pale);
+  color: var(--muted);
+}
+
+.card-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.btn {
+  flex: 1;
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.btn-right {
+  background: var(--right);
+  color: #fff;
+}
+
+.btn-wrong {
+  border-color: var(--wrong);
+  background: var(--surface);
+  color: var(--wrong);
+}
+
+.btn-undo {
+  flex: none;
+  min-height: 48px;
+  margin-left: auto;
+  border-color: #b9bddb;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+/* 判定済みの行 */
+.card-decided {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.card-decided .card-answer {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.verdict-tag {
+  padding: 2px 12px;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.verdict-tag[data-verdict="correct"] {
+  background: var(--right-pale);
+  color: #14663a;
+}
+
+.verdict-tag[data-verdict="incorrect"] {
+  background: var(--wrong-pale);
+  color: #8f2727;
+}
+
+/* 正解リスト */
+.key-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.key-item {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* 操作に失敗したとき */
+.judge-message {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  width: min(92%, 640px);
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--wrong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  color: #fff;
+  font-weight: 800;
+  transform: translateX(-50%);
+}

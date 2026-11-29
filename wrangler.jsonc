@@ -1,0 +1,26 @@
+{
+  // Cloudflare Workers(公開版)の設定。デプロイ手順は README の「外部に公開する(Cloudflare)」を見てください
+  "name": "team-answer-board",
+  "main": "worker/src/index.js",
+  "compatibility_date": "2025-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // 画面のファイル(HTML・JS・CSS)。静的アセットの配信は、リクエスト数に数えられない
+  // /api/ のリクエストだけが、プログラム(worker/src/index.js)に渡る
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // クイズの「部屋」。全員のリクエストが、この1つの部屋に集まる(状態は SQLite に保存される)
+  "durable_objects": {
+    "bindings": [{ "name": "QUIZ_ROOM", "class_name": "QuizRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuizRoom"] }],
+
+  // 正解リスト(CSV)を、文字列としてプログラムに同梱する
+  "rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
+
+  "observability": { "enabled": false }
+}

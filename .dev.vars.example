@@ -1,0 +1,7 @@
+# 手元で Cloudflare 版を試すときの設定(npm run dev:worker)。
+# このファイルを .dev.vars という名前でコピーして、値を書き換えてください。
+# 値は、npm run gen-keys で作れます。.dev.vars は、他の人に渡さないこと。
+HOST_KEY=ここに合言葉
+JUDGE_KEY=ここに別の合言葉
+# 参加コードを固定したいときだけ(省略すると、自動で作られて、ホスト画面に出ます)
+# JOIN_CODE=123456
