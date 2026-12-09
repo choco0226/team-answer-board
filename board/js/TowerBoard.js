@@ -64,7 +64,6 @@ export class TowerBoard {
     this.#towers.replaceChildren();
     this.#names.replaceChildren();
   }
-
   /**
    * level 段目(0が一番下)の回答を、各班の塔の一番上に積む。
    * 積んだあと、画面を一番上へスクロールして追いかける。
@@ -93,20 +92,26 @@ export class TowerBoard {
     this.#entries.forEach((entry, index) => {
       const result = ranking.get(entry.id);
       const name = this.#nameElements[index];
-
       const resultElement = name.querySelector('.tower-result');
       resultElement.textContent = `${result.rank}位・${result.score}個`;
       resultElement.hidden = false;
 
       name.classList.toggle('is-winner', result.isWinner);
       this.#towerElements[index].classList.toggle('is-winner', result.isWinner);
+      const pachipachiSound = new Audio("./Audio/pachipachi.mp3");
+      pachipachiSound.currentTime = 0;
+      pachipachiSound.play();
     });
   }
 
   #stackLevel(level, instant) {
+    const audio = new Audio("./Audio/den.mp3");
+
     this.#entries.forEach((entry, teamIndex) => {
       if (level < entry.answers.length) {
         this.#stacks[teamIndex].append(this.#createRow(entry.answers[level], teamIndex, instant));
+        audio.currentTime = 0;
+        audio.play();
       }
     });
   }
