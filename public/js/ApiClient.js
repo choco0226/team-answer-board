@@ -4,7 +4,8 @@ const TOKEN_HEADER = 'X-Team-Token';
 
 /**
  * サーバーとの通信だけを担当する。
- * 他チームの回答や、正解・不正解を取得するAPIは存在しない(受け取れるのは受付状態だけ)。
+ * 他チームの回答や、正解・不正解を取得するAPIは存在しない
+ * (受け取れるのは、受付状態と、自分のチームが送った回答の文字だけ)。
  */
 export class ApiClient {
   /**
@@ -38,6 +39,14 @@ export class ApiClient {
    */
   submitAnswer(token, answer) {
     return this.#request('/api/answers', { method: 'POST', token, body: { answer } });
+  }
+
+  /**
+   * 自分のチームが、いまの問題で送った回答(送った順)。判定結果は含まれない。
+   * @returns {Promise<{ answers: string[] }>}
+   */
+  fetchMyAnswers(token) {
+    return this.#request('/api/answers/mine', { method: 'GET', token });
   }
 
   /**

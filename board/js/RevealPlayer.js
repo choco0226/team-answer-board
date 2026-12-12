@@ -1,15 +1,17 @@
 /**
  * 積み上げ発表の進行(タイミング)を担当する。
- * 1段ずつ一定の間隔で積み、最後の段のあと少し間をおいて結果を出す。
+ * 1段(全チームの1つ目、全チームの2つ目、…)ごとに一定の間隔で山へ送り、
+ * 最後の段のあと少し間をおいて結果を出す。
  */
 export class RevealPlayer {
-  static START_DELAY_MS = 700; // 表示を押してから、1段目を積むまで
-  static FINISH_DELAY_MS = 1600; // 最後の段を積んでから、結果を出すまで
+  static START_DELAY_MS = 1400; // 表示を押してから、1段目を送るまで(画面が現れる演出が終わるのを待つ)
+  static FINISH_DELAY_MS = 900; // 最後の段を送ってから、結果(黄色)を出すまでの下限
+  static SETTLE_MS = 300; // 着地やスクロールが終わってから、次の段(や結果)までの間
   static TARGET_TOTAL_MS = 36000; // 全体でかけたい時間の目安
-  static MIN_INTERVAL_MS = 450; // 1段あたりの間隔の下限
-  static MAX_INTERVAL_MS = 1100; // 1段あたりの間隔の上限
+  static MIN_INTERVAL_MS = 700; // 1段あたりの間隔の下限(スクロールが必要な段は、それが終わるまで待つ)
+  static MAX_INTERVAL_MS = 1400; // 1段あたりの間隔の上限
 
-  #tower;
+  #board;
   #pace;
   #onFinish;
   #onPlayingChange;
@@ -18,11 +20,11 @@ export class RevealPlayer {
   #playing = false;
 
   /**
-   * @param options tower(TowerBoard), onFinish(最後まで積み終えたとき),
+   * @param options board(PileBoard), onFinish(最後まで積み終えたとき),
    *                onPlayingChange(再生中かどうかが変わったとき), pace(段数 → 間隔ms。省略可)
    */
-  constructor({ tower, onFinish, onPlayingChange, pace = RevealPlayer.defaultPace }) {
-    this.#tower = tower;
+  constructor({ board, onFinish, onPlayingChange, pace = RevealPlayer.defaultPace }) {
+    this.#board = board;
     this.#onFinish = onFinish;
     this.#onPlayingChange = onPlayingChange;
     this.#pace = pace;
@@ -44,10 +46,10 @@ export class RevealPlayer {
   /** 積み上げを最初から始める */
   start(entries) {
     this.cancel();
-    this.#tower.build(entries);
+    this.#board.build(entries);
     this.#nextLevel = 0;
 
-    if (this.#tower.levelCount === 0) {
+    if (this.#board.levelCount === 0) {
       this.#finish();
       return;
     }
@@ -58,8 +60,8 @@ export class RevealPlayer {
   /** 演出なしで、完成した状態をすぐに出す(途中からページを開いたときなど) */
   showFinal(entries) {
     this.cancel();
-    this.#tower.build(entries);
-    this.#tower.addRemainingLevels(0);
+    this.#board.build(entries);
+    this.#board.finishInstantly(0);
     this.#finish();
   }
 
@@ -69,8 +71,8 @@ export class RevealPlayer {
       return;
     }
     clearTimeout(this.#timer);
-    this.#tower.addRemainingLevels(this.#nextLevel);
-    this.#nextLevel = this.#tower.levelCount;
+    this.#board.finishInstantly(this.#nextLevel);
+    this.#nextLevel = this.#board.levelCount;
     this.#finish();
   }
 
@@ -82,14 +84,15 @@ export class RevealPlayer {
   }
 
   #step() {
-    this.#tower.addLevel(this.#nextLevel);
+    // 着地やスクロールが終わるまで、次の段(や結果)は出さない
+    const busyMs = this.#board.playLevel(this.#nextLevel) + RevealPlayer.SETTLE_MS;
     this.#nextLevel += 1;
 
-    if (this.#nextLevel >= this.#tower.levelCount) {
-      this.#timer = setTimeout(() => this.#finish(), RevealPlayer.FINISH_DELAY_MS);
+    if (this.#nextLevel >= this.#board.levelCount) {
+      this.#timer = setTimeout(() => this.#finish(), Math.max(RevealPlayer.FINISH_DELAY_MS, busyMs));
       return;
     }
-    this.#timer = setTimeout(() => this.#step(), this.#pace(this.#tower.levelCount));
+    this.#timer = setTimeout(() => this.#step(), Math.max(this.#pace(this.#board.levelCount), busyMs));
   }
 
   #finish() {

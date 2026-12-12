@@ -11,18 +11,21 @@ export class PhoneApp {
   #banner;
   #registrationForm;
   #answerForm;
+  #history;
   #joinLink;
   #registrationSection;
   #answerSection;
   #teamLabel;
+  #token = null;
   #lastRound = null;
 
   /**
-   * @param parts api, session, banner, registrationForm, answerForm, joinLink(QRコードの「#code=」)
+   * @param parts api, session, banner, registrationForm, answerForm,
+   *              history(いままでに出した回答の一覧), joinLink(QRコードの「#code=」)
    * @param elements registrationSection, answerSection, teamLabel
    */
   constructor(
-    { api, session, banner, registrationForm, answerForm, joinLink },
+    { api, session, banner, registrationForm, answerForm, history, joinLink },
     { registrationSection, answerSection, teamLabel },
   ) {
     this.#api = api;
@@ -30,6 +33,7 @@ export class PhoneApp {
     this.#banner = banner;
     this.#registrationForm = registrationForm;
     this.#answerForm = answerForm;
+    this.#history = history;
     this.#joinLink = joinLink;
     this.#registrationSection = registrationSection;
     this.#answerSection = answerSection;
@@ -63,6 +67,8 @@ export class PhoneApp {
   onUnregistered() {
     const saved = this.#session.load();
     this.#session.clear();
+    this.#token = null;
+    this.#history.clear();
     this.#showRegistration();
     if (saved !== null) {
       this.#registrationForm.prefill(
@@ -105,18 +111,42 @@ export class PhoneApp {
   #showAnswer({ token, teamName }) {
     this.#teamLabel.textContent = teamName;
     this.#answerForm.setToken(token);
+    this.#token = token;
     this.#registrationSection.hidden = true;
     this.#answerSection.hidden = false;
+    this.#refreshHistory();
+  }
+
+  // サーバーにある、このチームの回答の一覧で、「いままでに出した回答」を更新する
+  // (画面を開き直したときや、同じチームの別の端末で送ったときも、同じ内容になる)
+  async #refreshHistory() {
+    const token = this.#token;
+    if (token === null) {
+      return;
+    }
+    try {
+      const { answers } = await this.#api.fetchMyAnswers(token);
+      if (token === this.#token) {
+        this.#history.show(answers);
+      }
+    } catch (error) {
+      if (error.status === 401) {
+        this.onUnregistered();
+      }
+      // 通信できないだけなら、いまの表示のままにする
+    }
   }
 
   #onPhase({ phase, round }) {
     // 次の問題に進んだら、入力中の回答を消す
     if (this.#lastRound !== null && this.#lastRound !== round) {
       this.#answerForm.reset();
+      this.#history.clear();
     }
     this.#lastRound = round;
 
     this.#banner.showPhase(phase);
     this.#answerForm.setOpen(phase === PHASE.COLLECTING);
+    this.#refreshHistory();
   }
 }

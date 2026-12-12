@@ -14,32 +14,42 @@
     <p id="team-count" class="team-count"></p>
     <p id="question-title" class="question-title" hidden></p>
     <p id="key-note" class="key-note" hidden></p>
-  </header>
 
-  <main class="stage">
-    <p id="empty" class="empty">回答を待っています…</p>
-    <ul id="team-chips" class="team-chips" aria-label="参加しているチーム"></ul>
-
-    <section id="towers-view" class="towers-view" aria-label="班ごとの回答の積み上げ" hidden>
-      <div id="towers-scroll" class="towers-scroll">
-        <ol id="towers" class="towers"></ol>
-      </div>
-      <ol id="tower-names" class="tower-names"></ol>
-    </section>
-
-    <section id="standings-view" class="standings-view" aria-label="ここまでの得点" hidden>
-      <ol id="standings-list" class="standings-list"></ol>
-    </section>
-
+    <!-- 参加方法: 受付中だけ出す。受付中は、山が空いている真ん中の列に、見出しと並べて出る -->
     <section id="join-panel" class="join-panel" aria-label="参加方法" data-ready="false" hidden>
       <div id="join-qr" class="join-qr" role="img" aria-label="参加用のQRコード"></div>
       <div class="join-text">
         <p class="join-lead">スマホで参加</p>
-        <p id="join-url" class="join-url"></p>
         <p id="join-code-row" class="join-code-row" hidden>
           参加コード <strong id="join-code" class="join-code"></strong>
         </p>
       </div>
+    </section>
+  </header>
+
+  <main class="stage">
+    <p id="empty" class="empty">回答を待っています…</p>
+
+    <!-- 採点中: 受付を締め切ったあと、判定待ちの回答が無くなるまで、真ん中に大きく出す -->
+    <section id="grading-view" class="grading-view" aria-live="polite" hidden>
+      <p id="grading-title" class="grading-title"></p>
+      <p id="grading-note" class="grading-note"></p>
+    </section>
+
+    <section id="reveal-view" class="reveal-view" aria-label="チームごとの回答の発表" hidden>
+      <div id="reveal-board" class="reveal-board">
+        <ul id="panel-left" class="team-panel" aria-label="チーム(左)"></ul>
+        <div class="pile-column">
+          <div id="pile-viewport" class="pile-viewport">
+            <ol id="pile" class="pile" aria-label="積み上がった回答"></ol>
+          </div>
+        </div>
+        <ul id="panel-right" class="team-panel" aria-label="チーム(右)"></ul>
+      </div>
+    </section>
+
+    <section id="standings-view" class="standings-view" aria-label="ここまでの得点" hidden>
+      <ol id="standings-list" class="standings-list"></ol>
     </section>
   </main>
 

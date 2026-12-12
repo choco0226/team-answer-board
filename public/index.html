@@ -56,6 +56,13 @@
         <p class="form-status" role="status"></p>
         <p class="note">送るたびに、チームの回答が1つずつ増えていきます。</p>
       </form>
+
+      <!-- このチームが、いまの問題で送った回答(新しいものが上) -->
+      <section class="history" aria-labelledby="history-title">
+        <h2 id="history-title" class="history-title">いままでに出した回答 <span id="history-count" class="history-count"></span></h2>
+        <ol id="history-list" class="history-list"></ol>
+        <p id="history-empty" class="note">まだ回答を送っていません</p>
+      </section>
     </section>
   </div>
 

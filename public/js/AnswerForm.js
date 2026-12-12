@@ -8,19 +8,22 @@ export class AnswerForm {
   #status;
   #api;
   #onUnregistered;
+  #onAdded;
   #token = null;
   #isOpen = true;
   #pending = false;
 
   /**
-   * @param options form, api, onUnregistered(サーバーが、この端末を未登録だと言ったとき)
+   * @param options form, api, onUnregistered(サーバーが、この端末を未登録だと言ったとき),
+   *                onAdded(回答が追加できたとき。追加した回答の文字を受け取る)
    */
-  constructor({ form, api, onUnregistered }) {
+  constructor({ form, api, onUnregistered, onAdded = () => {} }) {
     this.#answerInput = form.elements.answer;
     this.#button = form.querySelector('button[type="submit"]');
     this.#status = form.querySelector('.form-status');
     this.#api = api;
     this.#onUnregistered = onUnregistered;
+    this.#onAdded = onAdded;
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -60,7 +63,7 @@ export class AnswerForm {
     this.#setPending(true);
     try {
       const result = await this.#api.submitAnswer(this.#token, answer);
-      this.#showResult(result);
+      this.#showResult(result, answer);
     } catch (error) {
       this.#handleError(error);
     } finally {
@@ -68,7 +71,7 @@ export class AnswerForm {
     }
   }
 
-  #showResult(result) {
+  #showResult(result, answer) {
     if (result.status === 'duplicate') {
       this.#showStatus('error', 'その回答は、すでに送信済みです');
       this.#answerInput.focus();
@@ -77,6 +80,7 @@ export class AnswerForm {
 
     // 続けて次の回答を入力できるように、回答欄を空にして戻る
     this.#answerInput.value = '';
+    this.#onAdded(answer);
     this.#showStatus('success', `回答を追加しました(${result.count}個目)`);
     this.#answerInput.focus();
   }

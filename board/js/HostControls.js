@@ -3,6 +3,7 @@ import { PHASE } from './phases.js';
 // 状態ごとに出すボタン
 const VISIBLE_BUTTONS = {
   [PHASE.COLLECTING]: ['reveal', 'next', 'wipe'],
+  [PHASE.GRADING]: ['reveal', 'hide', 'next', 'wipe'],
   [PHASE.REVEALED]: ['hide', 'next', 'wipe'],
   [PHASE.STANDINGS]: ['start', 'wipe'],
 };
@@ -11,14 +12,16 @@ const ALL_BUTTONS = ['reveal', 'hide', 'skip', 'next', 'start', 'wipe'];
 /**
  * 進行の操作を担当する。
  *
- *   回答を表示 → (積み上げ発表) → 次の問題へ(ここまでの得点) → 次の問題を始める
+ *   回答を表示 → (判定待ちがあれば、採点中 → 採点完了) → 回答を表示 → (積み上げ発表) → 次の問題へ(ここまでの得点) → 次の問題を始める
  *
  * スペースキーは「次に進む」操作になる。
- *   受付中 = 回答を表示 / 発表中 = 最後まで表示 / 発表のあと = 得点へ / 得点の表示中 = 次の問題を始める
+ *   受付中 = 回答を表示(判定待ちがあれば、受付を締め切って採点中へ) / 採点完了 = 回答を表示 / 発表中 = 最後まで表示 /
+ *   発表のあと = 得点へ / 得点の表示中 = 次の問題を始める
  * 押し間違い(連打)で一気に進んでしまわないよう、状態が変わった直後のスペースキーは無視する。
- * 判定待ちの回答があるまま先へ進むとき、回答が失われる(得点に入らない)ときは、確認ダイアログを出す。
+ * 採点中(判定待ちが残っている)のまま回答を表示するときや、回答が失われる(得点に入らない)ときは、確認ダイアログを出す。
  * 「全データを消す」は、リハーサルのあとなど、最初からやり直すためのもの(確認ダイアログを出す)。
- * 操作バーは、しばらく操作しないと隠れる。
+ * 操作バーは、しばらく操作しないと隠れる。また、積み上げの発表中は出さず、全部終わってから出す
+ * (発表中も、スペースキーで最後まで表示できる)。
  */
 export class HostControls {
   static IDLE_MS = 3000;
@@ -73,6 +76,13 @@ export class HostControls {
     if (phase !== this.#phase) {
       this.#lastChangeAt = Date.now();
     }
+    // 採点が終わったとき: 操作バーを出し、直後のスペースキーは無視する(判定担当の操作と重なって、勢いで進まないため)
+    const gradingDone =
+      phase === PHASE.GRADING && this.#phase === PHASE.GRADING && this.#pendingCount > 0 && pendingCount === 0;
+    if (gradingDone) {
+      this.#lastChangeAt = Date.now();
+      this.#wake();
+    }
     this.#phase = phase;
     this.#round = round;
     this.#pendingCount = pendingCount;
@@ -84,8 +94,12 @@ export class HostControls {
     if (isPlaying !== this.#playing) {
       this.#lastChangeAt = Date.now();
     }
+    const finished = this.#playing && !isPlaying;
     this.#playing = isPlaying;
     this.#refresh();
+    if (finished) {
+      this.#wake(); // 発表が終わったら、操作バーを出す(しばらく操作しなければ、また隠れる)
+    }
   }
 
   #refresh() {
@@ -94,8 +108,19 @@ export class HostControls {
       this.#buttons[name].hidden = !visible.includes(name);
     }
     this.#buttons.skip.hidden = !this.#playing;
+    this.#buttons.reveal.textContent = this.#revealLabel();
+    this.#buttons.hide.textContent = this.#phase === PHASE.GRADING ? '受付に戻す' : '回答を隠す';
+    this.#body.classList.toggle('is-playing', this.#playing);
     this.#buttons.start.textContent = `第${this.#round + 1}問を始める`;
     this.#showHint('', this.#hintText());
+  }
+
+  // 受付中に判定待ちがあると、回答は表示せず、受付を締め切って採点中になる
+  #revealLabel() {
+    if (this.#phase === PHASE.COLLECTING && this.#pendingCount > 0) {
+      return '受付を締め切る';
+    }
+    return '回答を表示';
   }
 
   #hintText() {
@@ -105,8 +130,17 @@ export class HostControls {
     if (this.#phase === PHASE.STANDINGS) {
       return `スペースキーで第${this.#round + 1}問を始める`;
     }
+    if (this.#phase === PHASE.GRADING) {
+      if (this.#pendingCount > 0) {
+        return `採点中: 判定待ち ${this.#pendingCount}件(スペースキーで、判定待ちを数えずに表示)`;
+      }
+      return '採点完了: スペースキーで回答を表示';
+    }
 
     let text = 'スペースキーで回答を表示';
+    if (this.#phase === PHASE.COLLECTING && this.#pendingCount > 0) {
+      text = 'スペースキーで受付を締め切って採点';
+    }
     if (this.#phase === PHASE.REVEALED) {
       text = 'スペースキーで得点を表示';
     }
@@ -142,7 +176,7 @@ export class HostControls {
       this.#onSkip();
       return;
     }
-    if (this.#phase === PHASE.COLLECTING) {
+    if (this.#phase === PHASE.COLLECTING || this.#phase === PHASE.GRADING) {
       this.#requestReveal();
       return;
     }
@@ -153,9 +187,10 @@ export class HostControls {
     this.#run(() => this.#api.start());
   }
 
-  // 判定待ちの回答があるまま表示すると、その回答は数えずに発表される
+  // 受付中は、そのまま送る(判定待ちがあれば、サーバーが採点中にする)。
+  // 採点中に判定待ちが残ったまま表示すると、その回答は数えずに発表されるので、確認する
   async #requestReveal() {
-    if (this.#pendingCount === 0) {
+    if (this.#phase !== PHASE.GRADING || this.#pendingCount === 0) {
       this.#run(() => this.#api.reveal());
       return;
     }
@@ -163,7 +198,7 @@ export class HostControls {
       title: '判定待ちの回答があります',
       message: `判定待ちが${this.#pendingCount}件あります。このまま表示すると、その回答は数えずに発表されます。`,
       confirmLabel: 'このまま表示',
-      cancelLabel: '判定を待つ',
+      cancelLabel: '採点を待つ',
     });
     if (confirmed) {
       this.#run(() => this.#api.reveal());
@@ -189,7 +224,7 @@ export class HostControls {
   }
 
   #nextWarning() {
-    if (this.#phase === PHASE.COLLECTING) {
+    if (this.#phase === PHASE.COLLECTING || this.#phase === PHASE.GRADING) {
       return {
         title: 'まだ回答を表示していません',
         message: 'この問題の回答は、得点に入らないまま次へ進みます。',

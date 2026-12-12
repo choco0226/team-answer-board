@@ -4,6 +4,7 @@ import { JUDGED_BY, VERDICT } from './verdicts.js';
 
 export const PHASE = Object.freeze({
   COLLECTING: 'collecting', // 回答受付中(回答はまだ見せない)
+  GRADING: 'grading', // 採点中(受付は締め切り済み。判定待ちの回答が無くなるまで、判定担当が判定する)
   REVEALED: 'revealed', // 回答を表示中(受付は締め切り)
   STANDINGS: 'standings', // 問題の合間(ここまでの得点を表示。次の問題の開始を待つ)
 });
@@ -33,8 +34,11 @@ export const ANSWER_KEY = Object.freeze({
 /**
  * クイズの進行(いまが第何問で、受付中か、表示中か、問題の合間か)と、そのルールを持つ。
  *
- *   受付中 → 表示中 → 問題の合間(得点の表示) → 次の問題の受付中 → …
+ *   受付中 → (判定待ちがあれば)採点中 → 表示中 → 問題の合間(得点の表示) → 次の問題の受付中 → …
  *
+ *  - 受付を締め切るとき(reveal)、判定待ちの回答があれば、いったん「採点中」になる(受付はここで止まる)。
+ *    判定待ちが無ければ、そのまま表示中になる。採点中に、もう一度 reveal すると、表示中に進む
+
  *  - 回答は、送られた時点で正解リストと照らす。当てはまれば自動で正解、
  *    当てはまらなければ「判定待ち」にして、判定担当が人力で正誤を決める
  *  - 表示するときに、正解と判定された回答を集計して、その問題の得点を記録する
@@ -104,6 +108,21 @@ export class AnswerRound extends EventEmitter {
     return this.#registry.findByToken(token);
   }
 
+  /**
+   * そのチームが、いまの問題で送った回答(送った順)。判定結果は含めない。
+   * @returns 回答の文字列の配列。端末が登録されていなければ null
+   */
+  answersOf(token) {
+    const team = this.#registry.findByToken(token);
+    if (team === null) {
+      return null;
+    }
+    return this.#submissions
+      .list()
+      .filter((submission) => submission.teamId === team.id)
+      .map((submission) => submission.text);
+  }
+
   // ---------- 回答の受付と判定 ----------
 
   /**
@@ -161,9 +180,19 @@ export class AnswerRound extends EventEmitter {
 
   // ---------- 進行の操作(ホスト) ----------
 
-  /** 正解と判定された回答を集計して、その問題の得点を記録し、表示する(受付も締め切る) */
+  /**
+   * 受付を締め切って、回答を表示する。
+   *   ・受付中で、判定待ちの回答がある → 表示せず、「採点中」にする(受付はここで止まる)
+   *   ・受付中で、判定待ちが無い / 採点中 → 正解と判定された回答を集計して、その問題の得点を記録し、表示する
+   * 採点中に、判定待ちが残ったまま呼ぶと、その回答は数えずに表示する(呼ぶ側が確認する)。
+   */
   reveal() {
-    if (this.#phase !== PHASE.COLLECTING) {
+    if (this.#phase === PHASE.COLLECTING && this.#submissions.pendingCount() > 0) {
+      this.#phase = PHASE.GRADING;
+      this.emit('phase');
+      return;
+    }
+    if (this.#phase !== PHASE.COLLECTING && this.#phase !== PHASE.GRADING) {
       return;
     }
 
@@ -179,12 +208,14 @@ export class AnswerRound extends EventEmitter {
     this.emit('phase');
   }
 
-  /** 回答を隠して、受付を再開する(送られた回答は残る。この問題の得点は取り消す) */
+  /** 回答を隠す(採点中なら、採点をやめる)。受付を再開する(送られた回答は残る。表示していたなら、この問題の得点は取り消す) */
   hide() {
-    if (this.#phase !== PHASE.REVEALED) {
+    if (this.#phase !== PHASE.REVEALED && this.#phase !== PHASE.GRADING) {
       return;
     }
-    this.#scoreBook.discard(this.#round);
+    if (this.#phase === PHASE.REVEALED) {
+      this.#scoreBook.discard(this.#round);
+    }
     this.#revealedEntries = null;
     this.#phase = PHASE.COLLECTING;
     this.emit('phase');

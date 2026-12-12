@@ -1,4 +1,5 @@
 import { AnswerForm } from './AnswerForm.js';
+import { AnswerHistory } from './AnswerHistory.js';
 import { ApiClient } from './ApiClient.js';
 import { JoinLink } from './JoinLink.js';
 import { PhaseBanner } from './PhaseBanner.js';
@@ -29,10 +30,17 @@ const registrationForm = new RegistrationForm(
   { api, onRegistered: (team) => handlers.onRegistered(team) },
 );
 
+const history = new AnswerHistory({
+  list: byId('history-list'),
+  empty: byId('history-empty'),
+  count: byId('history-count'),
+});
+
 const answerForm = new AnswerForm({
   form: byId('answer-form'),
   api,
   onUnregistered: () => handlers.onUnregistered(),
+  onAdded: (answer) => history.add(answer),
 });
 
 const app = new PhoneApp(
@@ -42,6 +50,7 @@ const app = new PhoneApp(
     banner: new PhaseBanner(byId('phase-banner')),
     registrationForm,
     answerForm,
+    history,
     joinLink: new JoinLink({ location, history }),
   },
   {

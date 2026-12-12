@@ -65,6 +65,7 @@ export class QuizApi {
       ['POST /api/register', this.#route(ACCESS.PUBLIC, (request) => this.#register(request))],
       ['GET /api/me', this.#route(ACCESS.PUBLIC, (request) => this.#me(request))],
       ['POST /api/answers', this.#route(ACCESS.PUBLIC, (request) => this.#submitAnswer(request))],
+      ['GET /api/answers/mine', this.#route(ACCESS.PUBLIC, (request) => this.#myAnswers(request))],
       ['GET /api/stream', this.#route(ACCESS.PUBLIC, () => this.#clientStream())],
 
       ['GET /api/host/stream', this.#route(ACCESS.HOST, () => this.#hostStream())],
@@ -214,6 +215,15 @@ export class QuizApi {
       httpStatus = 201;
     }
     return reply(httpStatus, { status: result.status, teamName: result.teamName, count: result.count });
+  }
+
+  // このチームが、いまの問題で送った回答の一覧(送った順)。他のチームの回答や、判定は含めない
+  #myAnswers(request) {
+    const answers = this.#round.answersOf(request.header(TOKEN_HEADER));
+    if (answers === null) {
+      return reply(401, { error: 'この端末はまだ登録されていません', code: 'unregistered' });
+    }
+    return reply(200, { answers });
   }
 
   // 受付中/締め切り/問題の合間の状態だけを配信する(回答も判定も含めない)

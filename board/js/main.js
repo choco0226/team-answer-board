@@ -1,14 +1,26 @@
 import { AccessKey } from './AccessKey.js';
 import { BoardApi } from './BoardApi.js';
 import { BoardView } from './BoardView.js';
+import { DebugBoardApi } from './DebugBoardApi.js';
+import { DebugPanel } from './DebugPanel.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { HostControls } from './HostControls.js';
 import { JoinPanel } from './JoinPanel.js';
 
 const byId = (id) => document.getElementById(id);
 
-const key = new AccessKey({ location, history, storage: sessionStorage }).resolve();
-const api = new BoardApi({ key });
+// 「?debug」を付けて開くと、サーバーと通信せず、仮のデータ(回答の判定は終わった状態)で動く。見た目の確認用
+const isDebug = new URLSearchParams(location.search).has('debug');
+
+let api;
+if (isDebug) {
+  api = new DebugBoardApi(DebugBoardApi.optionsFromQuery(location.search));
+  new DebugPanel({ api });
+  document.title += '(デバッグ表示)';
+} else {
+  const key = new AccessKey({ location, history, storage: sessionStorage }).resolve();
+  api = new BoardApi({ key });
+}
 
 const view = new BoardView({
   body: document.body,
@@ -18,11 +30,15 @@ const view = new BoardView({
   headline: byId('headline'),
   teamCount: byId('team-count'),
   empty: byId('empty'),
-  chips: byId('team-chips'),
-  towersView: byId('towers-view'),
-  towerScroll: byId('towers-scroll'),
-  towers: byId('towers'),
-  towerNames: byId('tower-names'),
+  gradingView: byId('grading-view'),
+  gradingTitle: byId('grading-title'),
+  gradingNote: byId('grading-note'),
+  revealView: byId('reveal-view'),
+  board: byId('reveal-board'),
+  leftPanel: byId('panel-left'),
+  rightPanel: byId('panel-right'),
+  pileViewport: byId('pile-viewport'),
+  pile: byId('pile'),
   standingsView: byId('standings-view'),
   standingsList: byId('standings-list'),
   connection: byId('connection'),
@@ -31,7 +47,6 @@ const view = new BoardView({
 const joinPanel = new JoinPanel({
   panel: byId('join-panel'),
   qr: byId('join-qr'),
-  url: byId('join-url'),
   codeRow: byId('join-code-row'),
   code: byId('join-code'),
 });

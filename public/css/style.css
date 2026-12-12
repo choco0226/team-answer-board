@@ -61,6 +61,10 @@ body {
   background: var(--ok);
 }
 
+.phase-banner[data-state="grading"]::before {
+  background: var(--signal);
+}
+
 .phase-banner[data-state="revealed"]::before {
   background: #8b92c4;
 }
@@ -221,8 +225,77 @@ body {
   margin-top: 0;
 }
 
+/* いままでに出した回答(新しいものが上) */
+.history {
+  margin-top: 28px;
+}
+
+.history-title {
+  margin: 0 0 10px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.history-count {
+  margin-left: 0.4em;
+  color: var(--on-ink-muted);
+  font-weight: 400;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ink-soft);
+}
+
+.history-item.is-new {
+  animation: history-in 300ms ease-out;
+}
+
+.history-no {
+  flex: none;
+  min-width: 1.5em;
+  color: var(--on-ink-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.history-text {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+@keyframes history-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .buzzer {
     transition: none;
+  }
+
+  .history-item.is-new {
+    animation: none;
   }
 }
