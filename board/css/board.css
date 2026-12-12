@@ -10,7 +10,7 @@
   --on-ink-muted: #cfe9d8; /* 緑の上の、控えめな文字 */
   --warn: #ffc2b3; /* 緑の上の、注意の文字 */
   --text: #14301f; /* 白い面の上の文字 */
-  --xmas-red: #d6202f; /* 赤(山の縞・得点の増加分) */
+  --xmas-red: #ff0015; /* 赤(山の縞・得点の増加分) */
   --xmas-line: #67b88a; /* 緑の上の縁取り */
   --xmas-panel: rgba(5, 40, 25, 0.94); /* 操作バー・デバッグパネル */
 
@@ -664,6 +664,7 @@ body.is-idle .debug-panel:not(:focus-within) {
   /* 情報が左右に散らばらないよう、順位は画面の中央に寄せて、幅を絞る */
   width: min(100%, calc(var(--row-size) * 34));
   margin-inline: auto;
+  --bar-frame: 0.12em;
 }
 
 .standing-row {
@@ -692,8 +693,9 @@ body.is-idle .debug-panel:not(:focus-within) {
 /* ゲージ: 白い部分が前の問題までの得点、赤い部分がその問題での増加分 */
 .standing-bar {
   display: flex;
-  height: 1em;
+  height: calc(1em + var(--bar-frame) * 2);;
   overflow: hidden;
+  border: var(--bar-frame) solid #fff; /* 白い枠 */
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
 }
