@@ -179,7 +179,13 @@ body[data-phase="collecting"] .key-note {
 body[data-phase="collecting"] .empty {
   padding-inline: clamp(16px, 3vmin, 48px);
 }
+body[data-phase="grading"] .board-head{
+  display: none;
+}
 
+body[data-phase="grading"] .stage{
+  padding-top: 0;
+}
 /* ---------- 本体 ---------- */
 
 .stage {
