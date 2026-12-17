@@ -32,7 +32,7 @@ function createRandom(seed) {
 /**
  * デバッグ用の、BoardApi の代わり。サーバーとは通信せず、仮のデータで進行する。
  * 回答の判定(チェック)が終わった状態のデータを作り、受付中 → 表示 → 得点 → 次の問題 を一通り確認できる。
- * 「判定待ち」を1件以上にすると、「採点中 → 採点完了」の画面も確認できる。
+ * 「判定待ち」を1件以上にすると、「採点中」の画面も確認できる(0件なら、すぐに「採点完了」)。
  *
  * BoardApi と同じ形(subscribe / fetchJoinInfo / reveal / hide / next / start / wipe)で呼べる。
  * 大画面の URL の末尾に「?debug」を付けると使われる(例: /board/?debug&teams=12&answers=8&pending=3)。
@@ -129,12 +129,12 @@ export class DebugBoardApi {
   }
 
   async reveal() {
-    if (this.#phase === PHASE.COLLECTING && this.#pending > 0) {
+    if (this.#phase === PHASE.COLLECTING) {
       this.#phase = PHASE.GRADING;
       this.#emit();
       return;
     }
-    if (this.#phase !== PHASE.COLLECTING && this.#phase !== PHASE.GRADING) {
+    if (this.#phase !== PHASE.GRADING) {
       return;
     }
     this.#scores.set(
@@ -263,6 +263,7 @@ export class DebugBoardApi {
       entries: this.#entries(),
       standings: this.#phase === PHASE.STANDINGS ? this.#standings() : null,
       throughRound: this.#completedRound,
+      isFinal: this.#phase === PHASE.STANDINGS && this.#completedRound === QUESTIONS.length,
     };
   }
 

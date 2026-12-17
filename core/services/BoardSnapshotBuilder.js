@@ -9,7 +9,7 @@ import { VERDICT } from './verdicts.js';
 export class BoardSnapshotBuilder {
   /**
    * @param state { phase, round, completedRound, answerKey, question, teams, submissions,
-   *                revealedEntries, standings }
+   *                revealedEntries, standings, isFinal }
    */
   build(state) {
     return {
@@ -22,6 +22,7 @@ export class BoardSnapshotBuilder {
       question: this.#describeQuestion(state.question),
       entries: this.#entries(state),
       standings: state.standings,
+      isFinal: state.isFinal,
       throughRound: state.completedRound,
     };
   }

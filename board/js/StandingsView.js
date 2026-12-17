@@ -25,6 +25,8 @@ export class StandingsView {
   static MAX_STEP_MS = 1800;
   /** この順位以内(同順位を含む)に入ったら、1行にかける時間を何倍にするか(ゆっくりにする) */
   static SLOW_RANK = 3;
+  /** 最終問で、この順位以内(同順位を含む)は、ホストがボタンを押すまで発表しない */
+  static HOLD_RANK = 3;
   static SLOW_FACTOR = 2.5;
   /** 1行ぶんの時間の使い方: 出てくる(スクロール) / ゲージがたまる / 少し待つ(残り) */
   static SCROLL_SHARE = 0.3;
@@ -41,19 +43,28 @@ export class StandingsView {
   #runId = 0; // 発表をやり直す・止めるたびに増やす(古い発表の続きを動かさないため)
   #timers = new Set();
   #frames = new Set();
+  #onHoldChange;
+  #releaseTop = null; // 上位の発表を待っている間だけ、続きを始める関数が入る
 
-  /** @param elements list(行を入れる ol), scroller(listを入れた、スクロールする要素) */
-  constructor({ list, scroller }) {
+  /**
+   * @param elements list(行を入れる ol), scroller(listを入れた、スクロールする要素)
+   * @param options  onHoldChange(状態)(省略可)。上位を伏せる発表で呼ばれる。
+   *                 'playing'(発表中) / 'ready'(上位の発表待ち) / null(伏せていない・発表が終わった)
+   */
+  constructor({ list, scroller }, { onHoldChange = () => {} } = {}) {
     this.#list = list;
     this.#scroller = scroller;
+    this.#onHoldChange = onHoldChange;
   }
 
   /**
    * @param standings { id, teamName, total, gained, rank }[] 得点の多い順
+   * @param options   holdTop: 最終問なら true。4位以下を発表したところで止まり
+   *                 (続きは revealTop())、den.mp3 は3位以内の行でだけ鳴らす
    */
-  render(standings) {
+  render(standings, { holdTop = false } = {}) {
     // 同じ内容の再通知で、発表をやり直さない
-    const signature = JSON.stringify(standings);
+    const signature = JSON.stringify([standings, holdTop]);
     if (signature === this.#lastRendered) {
       return;
     }
@@ -64,7 +75,24 @@ export class StandingsView {
     const parts = standings.map((row) => this.#createRow(row, maxTotal));
     this.#list.replaceChildren(...parts.map((part) => part.item));
     this.#fitNameColumn(parts);
-    this.#announce(standings, parts);
+    // 伏せる行の数(得点の多い順に並んでいるので、先頭からこの数)
+    const heldCount = holdTop
+      ? standings.filter((row) => row.rank <= StandingsView.HOLD_RANK).length
+      : 0;
+    // 効果音を鳴らす順位の下限。最終問は3位以内だけ、ほかの問題は全部の行
+    const soundRank = holdTop ? StandingsView.HOLD_RANK : Infinity;
+    this.#announce(standings, parts, heldCount, soundRank);
+  }
+
+  /** 伏せていた上位を発表する(4位以下の発表が終わって、待っているときだけ動く) */
+  revealTop() {
+    if (this.#releaseTop === null) {
+      return;
+    }
+    const release = this.#releaseTop;
+    this.#releaseTop = null;
+    this.#onHoldChange('playing');
+    release();
   }
 
   clear() {
@@ -76,15 +104,33 @@ export class StandingsView {
 
   // ---------- 下の順位から1位へ、1行ずつ発表する ----------
 
-  async #announce(standings, parts) {
+  async #announce(standings, parts, heldCount, soundRank) {
     const scroller = this.#scroller;
     this.#list.style.paddingBottom = '';
     if (parts.length === 0) {
       return;
     }
+    const runId = this.#runId;
+    const held = parts.slice(0, heldCount);
+    held.forEach((part) => {
+      part.item.style.visibility = 'hidden'; // 場所は空けたまま、見えなくする
+    });
+    if (heldCount > 0) {
+      this.#onHoldChange('playing');
+    }
     if (this.#prefersReducedMotion()) {
       parts.forEach((part) => this.#finishRow(part)); // 動かさず、最後の状態を出す
       scroller.scrollTop = 0;
+      if (heldCount > 0) {
+        await this.#waitForTop();
+        if (runId !== this.#runId) {
+          return;
+        }
+        held.forEach((part) => {
+          part.item.style.visibility = '';
+        });
+        this.#onHoldChange(null);
+      }
       return;
     }
 
@@ -96,11 +142,19 @@ export class StandingsView {
     const durations = this.#durations(standings);
     scroller.scrollTop = offsets[offsets.length - 1];
 
-    const runId = this.#runId;
     await this.#sleep(StandingsView.START_HOLD_MS);
     for (let index = parts.length - 1; index >= 0; index -= 1) {
       if (runId !== this.#runId) {
         return;
+      }
+      if (index === heldCount - 1) {
+        await this.#waitForTop();
+        if (runId !== this.#runId) {
+          return;
+        }
+        held.forEach((part) => {
+          part.item.style.visibility = '';
+        });
       }
       const { scrollMs, fillMs, holdMs } = durations[index];
       if (index < parts.length - 1) {
@@ -109,12 +163,26 @@ export class StandingsView {
           return;
         }
       }
+      if (standings[index].rank <= soundRank) {
+        this.#play('./Audio/den.mp3');
+      }
       this.#fillRow(parts[index], fillMs);
       await this.#sleep(fillMs + holdMs);
     }
     if (runId === this.#runId) {
       scroller.scrollTop = 0;
+      if (heldCount > 0) {
+        this.#onHoldChange(null);
+      }
     }
+  }
+
+  // ボタンが押される(revealTop が呼ばれる)まで待つ
+  #waitForTop() {
+    return new Promise((resolve) => {
+      this.#releaseTop = resolve;
+      this.#onHoldChange('ready');
+    });
   }
 
   // 行ごとの時間配分(出てくる / ゲージがたまる / 待つ)
@@ -140,7 +208,13 @@ export class StandingsView {
       return { scrollMs, fillMs, holdMs: total - scrollMs - fillMs };
     });
   }
-
+  #play(src) {
+    const audio = new Audio(src);
+    const result = audio.play();
+    if (result && typeof result.catch === 'function') {
+      result.catch(() => { }); // 自動再生が許可されていないときは、音なしで進める
+    }
+  }
   // その行のゲージをためて、点数と「+N」を出す
   #fillRow(part, fillMs) {
     const { item, valueElement, before, after } = part;
@@ -210,6 +284,8 @@ export class StandingsView {
 
   #stop() {
     this.#runId += 1;
+    this.#releaseTop = null;
+    this.#onHoldChange(null);
     for (const timer of this.#timers) {
       clearTimeout(timer);
     }

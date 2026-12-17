@@ -34,10 +34,10 @@ export const ANSWER_KEY = Object.freeze({
 /**
  * クイズの進行(いまが第何問で、受付中か、表示中か、問題の合間か)と、そのルールを持つ。
  *
- *   受付中 → (判定待ちがあれば)採点中 → 表示中 → 問題の合間(得点の表示) → 次の問題の受付中 → …
+ *   受付中 → 採点中(採点完了) → 表示中 → 問題の合間(得点の表示) → 次の問題の受付中 → …
  *
- *  - 受付を締め切るとき(reveal)、判定待ちの回答があれば、いったん「採点中」になる(受付はここで止まる)。
- *    判定待ちが無ければ、そのまま表示中になる。採点中に、もう一度 reveal すると、表示中に進む
+ *  - 受付を締め切るとき(reveal)は、必ずいったん「採点中」になる(受付はここで止まる)。
+ *    判定待ちが無ければ、画面には「採点完了」と出る。採点中に、もう一度 reveal すると、表示中に進む
 
  *  - 回答は、送られた時点で正解リストと照らす。当てはまれば自動で正解、
  *    当てはまらなければ「判定待ち」にして、判定担当が人力で正誤を決める
@@ -146,7 +146,12 @@ export class AnswerRound extends EventEmitter {
       return { status: SUBMIT_STATUS.LIMIT, teamName: team.name, count };
     }
 
-    const judged = this.#judge.judge(answer, this.#currentQuestion());
+    let judged = this.#judge.judge(answer, this.#currentQuestion());
+    // 判定担当がすでに正解にした回答と同じなら、判定待ちにせず正解にする
+    const approved = this.#submissions.listSame(answer).some((other) => other.verdict === VERDICT.CORRECT);
+    if (judged.verdict === VERDICT.PENDING && approved) {
+      judged = { verdict: VERDICT.CORRECT, judgedBy: JUDGED_BY.HUMAN, canonical: null };
+    }
     this.#submissions.add({ teamId: team.id, text: answer, ...judged });
     this.emit('answer');
     return { status: SUBMIT_STATUS.ADDED, teamName: team.name, count: count + 1 };
@@ -155,6 +160,8 @@ export class AnswerRound extends EventEmitter {
   /**
    * 判定担当が、回答の正誤を決める(または、判定待ちに戻す)。
    * 正解リストと一致して自動で正解になった回答は、変えられない。
+   * 正解にすると、同じ回答(表記ゆれを除く)は、どのチームのものも正解になる。
+   * 正解にした回答の判定を変えると(取り消しなど)、同じ回答もまとめて変わる。
    */
   decide(submissionId, verdict) {
     if (this.#phase === PHASE.STANDINGS) {
@@ -173,6 +180,14 @@ export class AnswerRound extends EventEmitter {
     if (verdict === VERDICT.PENDING) {
       judgedBy = null;
     }
+    if (verdict === VERDICT.CORRECT || submission.verdict === VERDICT.CORRECT) {
+      for (const other of this.#submissions.listSame(submission.text)) {
+        if (other.id !== submissionId) {
+          this.#submissions.setVerdict(other.id, verdict, judgedBy);
+        }
+      }
+    }
+    // 操作した回答を最後に書き換える(「判定済み」の一番上に出るように)
     this.#submissions.setVerdict(submissionId, verdict, judgedBy);
     this.emit('decision');
     return DECIDE_STATUS.OK;
@@ -181,18 +196,18 @@ export class AnswerRound extends EventEmitter {
   // ---------- 進行の操作(ホスト) ----------
 
   /**
-   * 受付を締め切って、回答を表示する。
-   *   ・受付中で、判定待ちの回答がある → 表示せず、「採点中」にする(受付はここで止まる)
-   *   ・受付中で、判定待ちが無い / 採点中 → 正解と判定された回答を集計して、その問題の得点を記録し、表示する
+   * 受付を締め切る / 回答を表示する。
+   *   ・受付中 → 表示せず、「採点中」にする(受付はここで止まる。判定待ちが無くても同じ)
+   *   ・採点中 → 正解と判定された回答を集計して、その問題の得点を記録し、表示する
    * 採点中に、判定待ちが残ったまま呼ぶと、その回答は数えずに表示する(呼ぶ側が確認する)。
    */
   reveal() {
-    if (this.#phase === PHASE.COLLECTING && this.#submissions.pendingCount() > 0) {
+    if (this.#phase === PHASE.COLLECTING) {
       this.#phase = PHASE.GRADING;
       this.emit('phase');
       return;
     }
-    if (this.#phase !== PHASE.COLLECTING && this.#phase !== PHASE.GRADING) {
+    if (this.#phase !== PHASE.GRADING) {
       return;
     }
 
@@ -316,6 +331,7 @@ export class AnswerRound extends EventEmitter {
       submissions: this.#submissions.list(),
       revealedEntries: this.#revealedEntries,
       standings: this.#standings(teams),
+      isFinal: this.#isFinalStandings(),
     });
   }
 
@@ -361,6 +377,11 @@ export class AnswerRound extends EventEmitter {
       return ANSWER_KEY.MISSING;
     }
     return ANSWER_KEY.READY;
+  }
+
+  // 最終問(正解リストの最後の番号)の得点表示か。正解リストが無ければ false
+  #isFinalStandings() {
+    return this.#phase === PHASE.STANDINGS && this.#completedRound === this.#keyStore.current?.lastNumber;
   }
 
   #standings(teams) {

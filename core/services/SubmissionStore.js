@@ -37,6 +37,12 @@ export class SubmissionStore {
     return this.#items.some((item) => item.teamId === teamId && item.key === key);
   }
 
+  /** 同じ回答(表記ゆれを除く)の一覧。チームは問わない */
+  listSame(text) {
+    const key = toMatchKey(text);
+    return this.#items.filter((item) => item.key === key).map((item) => ({ ...item }));
+  }
+
   countFor(teamId) {
     return this.#items.filter((item) => item.teamId === teamId).length;
   }

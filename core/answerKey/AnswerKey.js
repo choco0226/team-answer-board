@@ -20,6 +20,11 @@ export class AnswerKey {
     return this.#questions.get(number) || null;
   }
 
+  /** 最後の問題の番号(問題が無ければ 0) */
+  get lastNumber() {
+    return Math.max(0, ...this.#questions.keys());
+  }
+
   get questionCount() {
     return this.#questions.size;
   }
