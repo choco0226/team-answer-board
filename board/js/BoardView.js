@@ -47,6 +47,7 @@ export class BoardView {
   #popupTimer = null;
   #gradingDone = null; // 採点中の画面で、採点が完了しているか(採点中でなければ null)
   #playingListener = () => {};
+  #topHoldListener = () => {};
 
   /**
    * @param elements body, roundLabel, questionTitle, keyNote, headline, teamCount, empty,
@@ -63,7 +64,10 @@ export class BoardView {
       pileViewport: elements.pileViewport,
       pile: elements.pile,
     });
-    this.#standings = new StandingsView({ list: elements.standingsList, scroller: elements.standingsView });
+    this.#standings = new StandingsView(
+      { list: elements.standingsList, scroller: elements.standingsView },
+      { onHoldChange: (state) => this.#topHoldListener(state) },
+    );
     this.#player = new RevealPlayer({
       board: this.#stage,
       pace,
@@ -75,6 +79,16 @@ export class BoardView {
   /** 積み上げの再生中かどうかが変わったときに呼ばれる関数を登録する */
   onPlayingChange(listener) {
     this.#playingListener = listener;
+  }
+
+  /** 最終問の上位の発表の状態が変わったときに呼ばれる関数を登録する */
+  onTopHoldChange(listener) {
+    this.#topHoldListener = listener;
+  }
+
+  /** 最終問で伏せていた上位を発表する */
+  revealTopStandings() {
+    this.#standings.revealTop();
   }
 
   /** 積み上げの途中から、最後まで一気に表示する */
@@ -224,7 +238,8 @@ export class BoardView {
 
     if (changed) {
       this.#popUp(gradingTitle);
-      if (isDone && wasWorking) {
+      // this.#phase は、まだ直前の状態(受付中から来たときは、締め切った瞬間)
+      if (isDone && (wasWorking || this.#phase === PHASE.COLLECTING)) {
         this.#play('./Audio/pinpon.mp3'); // 採点が終わった瞬間だけ(ページを開き直したときは鳴らさない)
       }
     }
@@ -267,7 +282,7 @@ export class BoardView {
       this.#standings.clear();
       return;
     }
-    this.#standings.render(snapshot.standings);
+    this.#standings.render(snapshot.standings, { holdTop: snapshot.isFinal });
   }
 
   #showResults() {

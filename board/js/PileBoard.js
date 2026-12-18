@@ -42,6 +42,8 @@ export class PileBoard {
   #nextAnswer = []; // チームごとの、次に札へ出す回答の番号
   #survivors = new Set(); // 最後まで回答が残るチーム(灰色にしない)
   #levelCount = 0;
+  #landingAudio = null; // 着地の音(den.mp3)。1つを使い回し、鳴っている間は次を鳴らさない
+  #dropoutLevels = new Set(); // どこかのチームが脱落する段と、その1つ前の段(脱落する直前)
   #flights = new Set(); // 飛んでいる最中の { ghost, item, animation }
   #timers = new Set(); // 札の付け替えの待ち時間
   #lastPlayedLevel = -1;
@@ -69,12 +71,34 @@ export class PileBoard {
     return this.#levelCount;
   }
 
+  /**
+   * 脱落する直前の段の番号(ゆっくり見せたい段)。どこかのチームの回答が尽きて脱落する段と、その1つ前の段
+   * (最後まで残るチームは脱落しない)
+   */
+  get dropoutLevels() {
+    return this.#dropoutLevels;
+  }
+
+  /**
+   * 回答を出せるチームが count 以下になる、最初の段の番号(そんな段が無ければ、段の数)。
+   * 「残りが何チームになったか」の目印に使う
+   */
+  firstLevelWithAtMost(count) {
+    for (let level = 0; level < this.#levelCount; level += 1) {
+      if (this.#entries.filter((entry) => entry.answers.length > level).length <= count) {
+        return level;
+      }
+    }
+    return this.#levelCount;
+  }
+
   /** 札と空の山を作る。表示中(hiddenでない)の状態で呼ぶこと */
   build(entries) {
     this.#abortAll();
     this.#entries = entries;
     this.#levelCount = entries.reduce((max, entry) => Math.max(max, entry.answers.length), 0);
     this.#survivors = this.#findSurvivors(entries, this.#levelCount);
+    this.#dropoutLevels = this.#findDropoutLevels(entries, this.#levelCount);
     this.#nextAnswer = entries.map(() => 0);
     this.#lastPlayedLevel = -1;
     this.#waitingTeams = null;
@@ -109,6 +133,7 @@ export class PileBoard {
     this.#entries = [];
     this.#levelCount = 0;
     this.#survivors = new Set();
+    this.#dropoutLevels = new Set();
     this.#nextAnswer = [];
     this.#lastPlayedLevel = -1;
 
@@ -152,6 +177,7 @@ export class PileBoard {
     this.#cards = [];
     this.#nextAnswer = [];
     this.#survivors = new Set();
+    this.#dropoutLevels = new Set();
     this.#levelCount = 0;
     this.#lastPlayedLevel = -1;
     this.#waitingTeams = null;
@@ -167,9 +193,10 @@ export class PileBoard {
    * 各チームの札から、回答の枠ごと山へ飛び、山の一番上に載る。
    * 札には次の回答の枠が出る(もう無ければ、灰色になる。最後まで残るチームは灰色にしない)。
    * 全部着地したあと、必要なら山をスクロールする。
+   * @param scale 動きの長さの倍率(1が通常。小さいほど、飛ぶのもスクロールも速い)
    * @returns 着地とスクロールが終わるまでの時間(ms)。次の段は、これより後に送ること
    */
-  playLevel(level) {
+  playLevel(level, scale = 1) {
     this.#lastPlayedLevel = level;
     const canFly = !this.#prefersReducedMotion() && typeof Element.prototype.animate === 'function';
 
@@ -211,11 +238,11 @@ export class PileBoard {
 
     for (const launch of launches) {
       this.#nextAnswer[launch.team] = level + 1;
-      this.#releaseCard(launch.team);
+      this.#releaseCard(launch.team, scale);
     }
 
     const isFinal = level >= this.#levelCount - 1;
-    const wait = this.#scheduleScroll(isFinal, canFly);
+    const wait = this.#scheduleScroll(isFinal, canFly, scale);
 
     if (!canFly) {
       this.#playLanding();
@@ -227,6 +254,7 @@ export class PileBoard {
       this.#fly({
         ...launch,
         landing,
+        scale,
         to: this.#destinationRect(launch.item, shift),
         toLook: {
           fontSize: toStyle.fontSize,
@@ -237,6 +265,34 @@ export class PileBoard {
       });
     }
     return wait;
+  }
+
+  /**
+   * from 段目から to 段目の手前までを、演出なしでまとめて積む(最初の方の段を、一気に進めるとき)。
+   * 札には to 段目の回答の枠が出る(もう無ければ総回答数)。山は、次の段を置ける位置までずらす。
+   */
+  skipLevels(from, to) {
+    const added = [];
+    for (let level = from; level < to; level += 1) {
+      this.#entries.forEach((entry) => {
+        if (level < entry.answers.length) {
+          const item = this.#createPileItem(entry.answers[level], this.#elements.pile.children.length);
+          this.#elements.pile.append(item);
+          added.push(item);
+        }
+      });
+    }
+    added.forEach((item) => this.#fitItem(item));
+    this.#lastPlayedLevel = to - 1;
+
+    this.#entries.forEach((entry, team) => {
+      if (from < entry.answers.length) {
+        this.#nextAnswer[team] = Math.min(to, entry.answers.length);
+        this.#releaseCard(team, 1, true);
+      }
+    });
+    this.#scheduleScroll(false, false, 1);
+    this.#playLanding();
   }
 
   /** fromLevel 段目から最後までを、演出なしでまとめて積む(最後まで表示・途中から開いたとき) */
@@ -294,6 +350,21 @@ export class PileBoard {
   }
 
   // ---------- 組み立て ----------
+
+  // 回答が尽きて脱落する段(そのチームの最後の回答の段)と、その1つ前の段
+  #findDropoutLevels(entries, levelCount) {
+    const levels = new Set();
+    for (const entry of entries) {
+      const last = entry.answers.length - 1;
+      if (last >= 0 && last < levelCount - 1) {
+        levels.add(last);
+        if (last > 0) {
+          levels.add(last - 1);
+        }
+      }
+    }
+    return levels;
+  }
 
   // 最後の段まで回答があるチーム(回答が1つも無いときは、該当なし)
   #findSurvivors(entries, levelCount) {
@@ -369,7 +440,8 @@ export class PileBoard {
 
   // 回答の枠が札を離れたあとの札: 枠ごと無くなり、次の回答があれば新しい枠が出る。
   // もう無ければ灰色にする(最後まで残るチームは、灰色にせず、結果の黄色を待つ)
-  #releaseCard(team) {
+  // scale: 動きの長さの倍率 / immediate: 待たずに、すぐ次の枠(か総回答数)を出す
+  #releaseCard(team, scale = 1, immediate = false) {
     const parts = this.#cards[team];
     const { card, answerBox, answerText } = parts;
     const answers = this.#entries[team].answers;
@@ -380,7 +452,7 @@ export class PileBoard {
     if (next >= answers.length) {
       card.classList.toggle('is-empty', !this.#survivors.has(team));
       // 回答の枠が離れたあと、その場所に総回答数を出す
-      if (this.#prefersReducedMotion()) {
+      if (this.#prefersReducedMotion() || immediate) {
         this.#fillCount(parts, answers.length);
         return;
       }
@@ -388,7 +460,7 @@ export class PileBoard {
         this.#timers.delete(timer);
         this.#fillCount(parts, answers.length);
         this.#popIn(parts.countBox);
-      }, PileBoard.REFILL_DELAY_MS);
+      }, Math.round(PileBoard.REFILL_DELAY_MS * scale));
       this.#timers.add(timer);
       return;
     }
@@ -397,7 +469,7 @@ export class PileBoard {
       answerBox.classList.remove('is-away');
       fitText(answerBox, answerText);
     };
-    if (this.#prefersReducedMotion()) {
+    if (this.#prefersReducedMotion() || immediate) {
       show();
       return;
     }
@@ -405,7 +477,7 @@ export class PileBoard {
       this.#timers.delete(timer);
       show();
       this.#popIn(answerBox);
-    }, PileBoard.REFILL_DELAY_MS);
+    }, Math.round(PileBoard.REFILL_DELAY_MS * scale));
     this.#timers.add(timer);
   }
 
@@ -540,7 +612,7 @@ export class PileBoard {
 
   // ---------- 飛ばす ----------
 
-  #fly({ item, text, from, to, fromLook, toLook, landing }) {
+  #fly({ item, text, from, to, fromLook, toLook, landing, scale }) {
     const ghost = document.createElement('div');
     ghost.className = 'fly-box';
     const label = document.createElement('span');
@@ -560,7 +632,7 @@ export class PileBoard {
       borderRadius: look.borderRadius,
     });
     const animation = ghost.animate([frame(from, fromLook), frame(to, toLook)], {
-      duration: PileBoard.FLIGHT_MS,
+      duration: Math.round(PileBoard.FLIGHT_MS * scale),
       easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
       fill: 'forwards',
     });
@@ -610,8 +682,16 @@ export class PileBoard {
     this.#timers.clear();
   }
 
+  // 着地の音。前の音が鳴り終わっていないときは、この段の音は鳴らさない(音が重ならないように)
   #playLanding() {
-    this.#play('./Audio/den.mp3');
+    const previous = this.#landingAudio;
+    if (previous && !previous.paused && !previous.ended) {
+      return;
+    }
+    const audio = previous ?? new Audio('./Audio/den.mp3');
+    this.#landingAudio = audio;
+    audio.currentTime = 0;
+    this.#playAudio(audio);
   }
 
   // ---------- 山のスクロール ----------
@@ -621,12 +701,14 @@ export class PileBoard {
    *   ・途中の段: 山の一番上の回答に、次の1つを置く余白が無くなったら、
    *     その回答が画面の一番下に見えるまでスクロールする(画面の上が空いて、次の段を置ける)
    *   ・最後の段: 山が画面より高ければ、山が画面いっぱいに見える位置(山の一番上が画面の一番上)までスクロールする
+   * scale は、動きの長さの倍率。
    * @returns 着地とスクロールが終わるまでの時間(ms)
    */
-  #scheduleScroll(isFinal, canFly) {
+  #scheduleScroll(isFinal, canFly, scale) {
     const { pile, pileViewport } = this.#elements;
     const top = pile.lastElementChild;
-    const flightMs = canFly ? PileBoard.FLIGHT_MS : 0;
+    const flightMs = canFly ? Math.round(PileBoard.FLIGHT_MS * scale) : 0;
+    const holdMs = Math.round(PileBoard.SCROLL_HOLD_MS * scale);
     if (!top) {
       return flightMs;
     }
@@ -658,15 +740,15 @@ export class PileBoard {
     }
     const distance = Math.abs(target - this.#shift);
     const duration = Math.round(
-      Math.min(PileBoard.SCROLL_MAX_MS, Math.max(PileBoard.SCROLL_MIN_MS, (distance / viewportHeight) * 700)),
+      Math.min(PileBoard.SCROLL_MAX_MS, Math.max(PileBoard.SCROLL_MIN_MS, (distance / viewportHeight) * 700)) * scale,
     );
     clearTimeout(this.#scrollTimer);
     this.#scrollTimer = setTimeout(() => {
       this.#scrollTimer = null;
       this.#shiftMode = mode;
       this.#applyShift(target, { animate: true, duration });
-    }, flightMs + PileBoard.SCROLL_HOLD_MS);
-    return flightMs + PileBoard.SCROLL_HOLD_MS + duration;
+    }, flightMs + holdMs);
+    return flightMs + holdMs + duration;
   }
 
   // mode ごとの、山を下へずらす量(px)
@@ -740,7 +822,10 @@ export class PileBoard {
   // ---------- その他 ----------
 
   #play(src) {
-    const audio = new Audio(src);
+    this.#playAudio(new Audio(src));
+  }
+
+  #playAudio(audio) {
     const result = audio.play();
     if (result && typeof result.catch === 'function') {
       result.catch(() => {}); // 自動再生が許可されていないときは、音なしで進める

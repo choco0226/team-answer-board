@@ -75,6 +75,7 @@ const controls = new HostControls({
     reveal: byId('reveal-button'),
     hide: byId('hide-button'),
     skip: byId('skip-button'),
+    top: byId('top-button'),
     next: byId('next-button'),
     start: byId('start-button'),
     wipe: byId('wipe-button'),
@@ -82,10 +83,12 @@ const controls = new HostControls({
   api,
   dialog,
   onSkip: () => view.skipAnimation(),
+  onRevealTop: () => view.revealTopStandings(),
   onWiped: () => refreshJoinInfo(),
 });
 
 view.onPlayingChange((isPlaying) => controls.setPlaying(isPlaying));
+view.onTopHoldChange((state) => controls.setTopHold(state));
 
 api.subscribe({
   onBoard: (snapshot) => {
