@@ -47,15 +47,7 @@ export class StandingsView {
   #frames = new Set();
   #onHoldChange;
   #releaseTop = null; // 上位の発表を待っている間だけ、続きを始める関数が入る
-  #onHoldChange;
-  #releaseTop = null; // 上位の発表を待っている間だけ、続きを始める関数が入る
 
-  /**
-   * @param elements list(行を入れる ol), scroller(listを入れた、スクロールする要素)
-   * @param options  onHoldChange(状態)(省略可)。上位を伏せる発表で呼ばれる。
-   *                 'playing'(発表中) / 'ready'(上位の発表待ち) / null(伏せていない・発表が終わった)
-   */
-  constructor({ list, scroller }, { onHoldChange = () => {} } = {}) {
   /**
    * @param elements list(行を入れる ol), scroller(listを入れた、スクロールする要素)
    * @param options  onHoldChange(状態)(省略可)。上位を伏せる発表で呼ばれる。
@@ -65,7 +57,6 @@ export class StandingsView {
     this.#list = list;
     this.#scroller = scroller;
     this.#onHoldChange = onHoldChange;
-    this.#onHoldChange = onHoldChange;
   }
 
   /**
@@ -74,9 +65,7 @@ export class StandingsView {
    *                 (続きは revealTop())
    */
   render(standings, { holdTop = false } = {}) {
-  render(standings, { holdTop = false } = {}) {
     // 同じ内容の再通知で、発表をやり直さない
-    const signature = JSON.stringify([standings, holdTop]);
     const signature = JSON.stringify([standings, holdTop]);
     if (signature === this.#lastRendered) {
       return;
@@ -129,27 +118,9 @@ export class StandingsView {
     if (heldCount > 0) {
       this.#onHoldChange('playing');
     }
-    const runId = this.#runId;
-    const held = parts.slice(0, heldCount);
-    held.forEach((part) => {
-      part.item.style.visibility = 'hidden'; // 場所は空けたまま、見えなくする
-    });
-    if (heldCount > 0) {
-      this.#onHoldChange('playing');
-    }
     if (this.#prefersReducedMotion()) {
       parts.forEach((part) => this.#finishRow(part)); // 動かさず、最後の状態を出す
       scroller.scrollTop = 0;
-      if (heldCount > 0) {
-        await this.#waitForTop();
-        if (runId !== this.#runId) {
-          return;
-        }
-        held.forEach((part) => {
-          part.item.style.visibility = '';
-        });
-        this.#onHoldChange(null);
-      }
       if (heldCount > 0) {
         await this.#waitForTop();
         if (runId !== this.#runId) {
@@ -175,15 +146,6 @@ export class StandingsView {
     for (let index = parts.length - 1; index >= 0; index -= 1) {
       if (runId !== this.#runId) {
         return;
-      }
-      if (index === heldCount - 1) {
-        await this.#waitForTop();
-        if (runId !== this.#runId) {
-          return;
-        }
-        held.forEach((part) => {
-          part.item.style.visibility = '';
-        });
       }
       if (index === heldCount - 1) {
         await this.#waitForTop();
@@ -221,18 +183,6 @@ export class StandingsView {
       this.#releaseTop = resolve;
       this.#onHoldChange('ready');
     });
-      if (heldCount > 0) {
-        this.#onHoldChange(null);
-      }
-    }
-  }
-
-  // ボタンが押される(revealTop が呼ばれる)まで待つ
-  #waitForTop() {
-    return new Promise((resolve) => {
-      this.#releaseTop = resolve;
-      this.#onHoldChange('ready');
-    });
   }
 
   // 行ごとの時間配分(出てくる / ゲージがたまる / 待つ)
@@ -257,13 +207,6 @@ export class StandingsView {
       const fillMs = total * StandingsView.FILL_SHARE;
       return { scrollMs, fillMs, holdMs: total - scrollMs - fillMs };
     });
-  }
-  #play(src) {
-    const audio = new Audio(src);
-    const result = audio.play();
-    if (result && typeof result.catch === 'function') {
-      result.catch(() => { }); // 自動再生が許可されていないときは、音なしで進める
-    }
   }
   #play(src) {
     const audio = new Audio(src);
@@ -341,8 +284,6 @@ export class StandingsView {
 
   #stop() {
     this.#runId += 1;
-    this.#releaseTop = null;
-    this.#onHoldChange(null);
     this.#releaseTop = null;
     this.#onHoldChange(null);
     for (const timer of this.#timers) {
